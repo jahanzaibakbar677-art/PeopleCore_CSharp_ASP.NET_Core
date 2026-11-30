@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PeopleCore.Application</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PeopleCore.Domain\PeopleCore.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Application uses EF Core abstractions (DbSet/IQueryable) through IApplicationDbContext; no provider-specific code. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PeopleCore.UnitTests" />
+  </ItemGroup>
+</Project>

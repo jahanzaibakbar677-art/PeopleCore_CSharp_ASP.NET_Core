@@ -1,0 +1,34 @@
+# Build output
+bin/
+obj/
+out/
+publish/
+artifacts/
+TestResults/
+coverage*/
+*.trx
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.rsuser
+*.DotSettings.user
+
+# Secrets & local configuration
+.env
+*.env.local
+appsettings.*.local.json
+secrets.json
+
+# Local data
+*.mdf
+*.ldf
+*.db
+.dev-mail/
+
+# OS
+.DS_Store
+Thumbs.db

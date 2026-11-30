@@ -1,0 +1,67 @@
+# PeopleCore local stack: ASP.NET Core API + SQL Server 2022 + Redis 7.
+# Usage: copy .env.example to .env, adjust values, then `docker compose up -d --build`.
+name: peoplecore
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: peoplecore-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SQLSERVER_SA_PASSWORD:?Set SQLSERVER_SA_PASSWORD in .env}
+    ports:
+      - "${SQLSERVER_PORT:-1433}:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    healthcheck:
+      # mssql-tools18 ships with the 2022 image; -C trusts the self-signed certificate.
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    container_name: peoplecore-redis
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: peoplecore-api
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=${SQLSERVER_DATABASE:-PeopleCore};User Id=sa;Password=${SQLSERVER_SA_PASSWORD};TrustServerCertificate=True;Encrypt=False"
+      ConnectionStrings__Redis: "redis:6379"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env (32+ characters)}
+      Jwt__Issuer: ${JWT_ISSUER:-PeopleCore}
+      Jwt__Audience: ${JWT_AUDIENCE:-PeopleCore.Clients}
+      Database__InitializationMode: ${DATABASE_INITIALIZATION_MODE:-Migrate}
+      Seed__Enabled: ${SEED_ENABLED:-true}
+      Seed__DemoPassword: ${SEED_DEMO_PASSWORD:-PeopleCore#2026}
+      Swagger__Enabled: ${SWAGGER_ENABLED:-true}
+      Email__PickupDirectory: /app/dev-mail
+      Cors__AllowedOrigins__0: ${CORS_ORIGIN:-http://localhost:3000}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    volumes:
+      - dev-mail:/app/dev-mail
+
+volumes:
+  sqlserver-data:
+  dev-mail:
