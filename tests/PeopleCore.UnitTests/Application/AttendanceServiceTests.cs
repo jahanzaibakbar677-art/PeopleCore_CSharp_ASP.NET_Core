@@ -3,6 +3,7 @@ using Moq;
 using PeopleCore.Application.Common.Exceptions;
 using PeopleCore.Application.Features.Attendance;
 using PeopleCore.Domain.Entities;
+using PeopleCore.Domain.Enums;
 using PeopleCore.Domain.Exceptions;
 
 namespace PeopleCore.UnitTests.Application;
@@ -109,6 +110,31 @@ public class AttendanceServiceTests : ServiceTestBase
         AsHr(OrgA);
         await Assert.ThrowsAsync<DomainException>(() => Service().AdjustAsync(
             new AdjustAttendanceRequest(_employee.Id, TestData.Today.AddDays(-2), new TimeOnly(17, 0), new TimeOnly(9, 0), "bad"), default));
+    }
+
+    // "Today" is Wednesday 4 March 2026, so the working days elapsed in the month are the 2nd, 3rd and 4th.
+    [Theory]
+    [InlineData(16, 17, 2, 3)] // leave later in the month must not hide absences that already happened
+    [InlineData(2, 3, 2, 1)]   // leave already taken explains those days
+    [InlineData(4, 5, 2, 2)]   // only the elapsed part of an ongoing leave counts
+    public async Task Monthly_summary_offsets_absences_only_with_leave_up_to_today(
+        int firstDay, int lastDay, int expectedLeaveDays, int expectedAbsentDays)
+    {
+        var (type, _) = TestData.AnnualLeave(OrgA);
+        Seed(type, new LeaveRequest
+        {
+            OrganizationId = OrgA, EmployeeId = _employee.Id, LeaveTypeId = type.Id,
+            StartDate = new DateOnly(2026, 3, firstDay), EndDate = new DateOnly(2026, 3, lastDay),
+            Days = 2, Status = LeaveRequestStatus.APPROVED
+        });
+        AsHr(OrgA);
+
+        var summary = await Service().GetMonthlySummaryAsync(2026, 3, _employee.Id, default);
+
+        var row = Assert.Single(summary.Employees);
+        Assert.Equal(3, row.WorkingDays);
+        Assert.Equal(expectedLeaveDays, row.LeaveDays);
+        Assert.Equal(expectedAbsentDays, row.AbsentDays);
     }
 
     [Fact]

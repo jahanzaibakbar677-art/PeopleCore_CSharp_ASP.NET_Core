@@ -269,15 +269,19 @@ public sealed class AttendanceService(
         {
             var start = p.HireDate > first ? p.HireDate : first;
             var end = p.ExitDate is { } x && x < countUntil ? x : countUntil;
-            var working = end >= start ? new DateRange(start, end).CountWorkingDays() : 0;
-            var leaveDays = leaves.Where(l => l.EmployeeId == p.Id)
-                .Select(l => new DateRange(l.StartDate, l.EndDate).Intersect(monthRange))
-                .Sum(r => r?.CountWorkingDays() ?? 0);
+            DateRange? elapsed = end >= start ? new DateRange(start, end) : null;
+            var working = elapsed?.CountWorkingDays() ?? 0;
+            var approved = leaves.Where(l => l.EmployeeId == p.Id)
+                .Select(l => new DateRange(l.StartDate, l.EndDate))
+                .ToList();
+            var leaveDays = approved.Sum(r => r.Intersect(monthRange)?.CountWorkingDays() ?? 0);
+            // Only leave inside the days counted so far can explain an absence; later leave must not hide one.
+            var elapsedLeaveDays = elapsed is { } window ? approved.Sum(r => r.Intersect(window)?.CountWorkingDays() ?? 0) : 0;
             stats.TryGetValue(p.Id, out var s);
             var days = s?.Days ?? 0;
             var hours = s?.Hours ?? 0m;
             return new EmployeeMonthlyAttendanceDto(p.Id, p.Name, working, days, s?.Late ?? 0, s?.Early ?? 0, leaveDays,
-                Math.Max(0, working - days - leaveDays), hours, days == 0 ? 0m : Math.Round(hours / days, 2, MidpointRounding.AwayFromZero));
+                Math.Max(0, working - days - elapsedLeaveDays), hours, days == 0 ? 0m : Math.Round(hours / days, 2, MidpointRounding.AwayFromZero));
         }).OrderBy(r => r.EmployeeName).ToList();
 
         return new MonthlyAttendanceSummaryDto(year, month, rows);
